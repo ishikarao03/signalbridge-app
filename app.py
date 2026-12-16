@@ -6,7 +6,8 @@ from pydantic import BaseModel, Field
 from pathlib import Path
 
 ROOT=Path(__file__).parent
-DB=os.getenv('SIGNAL_DB',str(ROOT/'signals.db'))
+# Vercel's filesystem is read-only except /tmp (ephemeral, per instance).
+DB=os.getenv('SIGNAL_DB','/tmp/signals.db' if os.getenv('VERCEL') else str(ROOT/'signals.db'))
 SOURCES=['slack','teams','outlook_mail','apple_mail','siri','android_voice','google_calendar','outlook_calendar']
 app=FastAPI(title='SignalBridge')
 @contextmanager
