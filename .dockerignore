@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+signals.db
+signals.db-*
+.git/
+.DS_Store
