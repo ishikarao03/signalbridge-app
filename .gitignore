@@ -5,3 +5,5 @@ __pycache__/
 signals.db
 signals.db-*
 .DS_Store
+.env
+teams/*.zip

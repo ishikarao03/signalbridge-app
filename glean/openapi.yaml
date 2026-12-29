@@ -1,0 +1,49 @@
+# Replace YOUR-APP.example.com, then upload this file when creating the Glean action.
+openapi: 3.0.0
+info:
+  title: SignalBridge search
+  description: Searches the signed-in user's captured messages, emails, calendar items and voice notes.
+  version: 1.0.0
+servers:
+  - url: https://YOUR-APP.example.com
+paths:
+  /api/glean/search:
+    get:
+      operationId: searchSignals
+      summary: Search captured signals
+      description: Returns the newest matching items that belong to the signed-in user.
+      parameters:
+        - name: q
+          in: query
+          description: Words to find in the item text. Leave empty for the newest items.
+          schema: { type: string, title: Search text, maxLength: 200 }
+        - name: source
+          in: query
+          description: Limits results to one channel.
+          schema:
+            type: string
+            title: Channel
+            enum: [slack, teams, outlook_mail, apple_mail, siri, android_voice, google_calendar, outlook_calendar]
+        - name: limit
+          in: query
+          description: How many items to return.
+          schema: { type: integer, title: Number of results, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Matching items, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        source: { type: string }
+                        body: { type: string }
+                        received: { type: string, description: Capture time in UTC }
+        '401':
+          description: Sign-in is missing or has expired

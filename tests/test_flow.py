@@ -1,5 +1,3 @@
-import os,tempfile
-os.environ['SIGNAL_DB']=tempfile.mktemp(suffix='.db')
 from fastapi.testclient import TestClient
 from app import app,SOURCES
 client=TestClient(app)

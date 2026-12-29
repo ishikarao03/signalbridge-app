@@ -1,0 +1,29 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.19/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.19",
+  "version": "1.0.0",
+  "id": "{{APP_ID}}",
+  "developer": {
+    "name": "SignalBridge",
+    "websiteUrl": "{{URL}}",
+    "privacyUrl": "{{URL}}/about.html#privacy",
+    "termsOfUseUrl": "{{URL}}/about.html#terms"
+  },
+  "name": { "short": "SignalBridge", "full": "SignalBridge productivity signals" },
+  "description": {
+    "short": "See your work signals in one place.",
+    "full": "SignalBridge collects items from the channels you connect and shows them in one feed inside Microsoft Teams."
+  },
+  "icons": { "color": "color.png", "outline": "outline.png" },
+  "accentColor": "#174E65",
+  "staticTabs": [
+    {
+      "entityId": "signals",
+      "name": "Signals",
+      "contentUrl": "{{URL}}/?host=teams",
+      "websiteUrl": "{{URL}}",
+      "scopes": ["personal"]
+    }
+  ],
+  "validDomains": ["{{DOMAIN}}"]
+}

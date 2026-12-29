@@ -1,0 +1,23 @@
+# Replace YOUR-APP.example.com with the public HTTPS address, then create a
+# Slack app from this manifest at https://api.slack.com/apps
+display_information:
+  name: SignalBridge
+  description: Captures public channel messages for people who link their account
+features:
+  bot_user:
+    display_name: SignalBridge
+    always_online: false
+oauth_config:
+  redirect_urls:
+    - https://YOUR-APP.example.com/api/slack/callback
+  scopes:
+    bot:
+      - channels:history
+settings:
+  event_subscriptions:
+    request_url: https://YOUR-APP.example.com/api/slack/events
+    bot_events:
+      - message.channels
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false
