@@ -116,8 +116,8 @@ A unique rule on user, source and external id prevents duplicates. Passwords use
 ## Connect Slack
 
 1. Replace `YOUR-APP.example.com` in `slack/manifest.yaml` with your address.
-2. Set `PUBLIC_URL`, `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET`, then start the app. Slack checks the events address, so the app must be running. If the check failed when you created the Slack app, retry it under **Event Subscriptions**.
-3. Create the Slack app from the manifest at https://api.slack.com/apps.
+2. Create the Slack app from the manifest at https://api.slack.com/apps. Slack cannot check the events address yet, which is expected.
+3. Copy the app's client ID, client secret and signing secret into `.env`, set `PUBLIC_URL`, and start SignalBridge. Then retry the address check under **Event Subscriptions** in Slack.
 4. In SignalBridge, choose **Link Slack workspace** and approve.
 5. Add the SignalBridge app to a public channel and post a message there.
 
