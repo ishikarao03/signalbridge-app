@@ -6,3 +6,4 @@ signals.db
 signals.db-*
 .git/
 .DS_Store
+.env
