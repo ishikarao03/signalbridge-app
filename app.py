@@ -1,9 +1,9 @@
-import sqlite3, secrets
+import secrets, time
 from fastapi import FastAPI, HTTPException, Header, Depends
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 import slack_live, glean_action, calendar_events
-from core import ROOT, SOURCES, Event, db, digest, tokenhash, check_password, user, valid, is_connected, store, provider_event
+from core import ROOT, SOURCES, STORAGE, Event, db, lock, digest, tokenhash, check_password, user, valid, is_connected, store, provider_event
 
 app=FastAPI(title='SignalBridge')
 app.include_router(slack_live.router)
@@ -23,17 +23,20 @@ class Credentials(BaseModel):
 def register(x:Credentials):
     salt=secrets.token_hex(16)
     with db() as c:
-        c.execute('BEGIN IMMEDIATE')
+        lock(c)
         if c.execute('SELECT count(*) FROM users').fetchone()[0]>=100: raise HTTPException(409,'Pilot capacity reached')
-        try: c.execute('INSERT INTO users(email,password) VALUES (?,?)',(x.email.strip().lower(),salt+':'+digest(x.password,salt)))
-        except sqlite3.IntegrityError: raise HTTPException(409,'Account already exists')
+        added=c.execute('INSERT INTO users(email,password) VALUES (?,?) ON CONFLICT DO NOTHING',(x.email.strip().lower(),salt+':'+digest(x.password,salt))).rowcount
+        if not added: raise HTTPException(409,'Account already exists')
     return {'message':'Your workspace is ready'}
 @app.post('/api/login')
 def login(x:Credentials):
     uid=check_password(x.email,x.password)
     if uid is None: raise HTTPException(401,'Invalid credentials')
     t=secrets.token_urlsafe(32)
-    with db() as c: c.execute("INSERT INTO sessions VALUES (?,?,strftime('%s','now')+86400)",(tokenhash(t),uid))
+    now=int(time.time())
+    with db() as c:
+        c.execute('DELETE FROM sessions WHERE expires<?',(now,))
+        c.execute('INSERT INTO sessions VALUES (?,?,?)',(tokenhash(t),uid,now+86400))
     return {'token':t}
 @app.get('/api/connections')
 def connections(uid:int=Depends(user)):
@@ -44,7 +47,7 @@ def connections(uid:int=Depends(user)):
 @app.put('/api/connections/{source}')
 def connect(source:str,uid:int=Depends(user)):
     valid(source); secret=secrets.token_urlsafe(32)
-    with db() as c: c.execute('INSERT OR REPLACE INTO connections VALUES (?,?,?)',(uid,source,tokenhash(secret)))
+    with db() as c: c.execute('INSERT INTO connections VALUES (?,?,?) ON CONFLICT(user_id,source) DO UPDATE SET secret=excluded.secret',(uid,source,tokenhash(secret)))
     return {'ingest_key':secret,'message':'Signal channel opened; configure an authorized relay'}
 @app.delete('/api/connections/{source}')
 def disconnect(source:str,uid:int=Depends(user)):
@@ -57,7 +60,7 @@ def disconnect(source:str,uid:int=Depends(user)):
 def ingest(source:str,event:Event,x_signal_key:str=Header(default='')):
     valid(source)
     with db() as c:
-        c.execute('BEGIN IMMEDIATE')
+        lock(c)
         r=c.execute('SELECT user_id FROM connections WHERE source=? AND secret=?',(source,tokenhash(x_signal_key))).fetchone()
         if not r: raise HTTPException(403,'Channel key rejected')
         return store(c,r[0],source,event,'relay')
@@ -65,7 +68,7 @@ def ingest(source:str,event:Event,x_signal_key:str=Header(default='')):
 def sample(source:str,uid:int=Depends(user)):
     valid(source)
     with db() as c:
-        c.execute('BEGIN IMMEDIATE')
+        lock(c)
         if not is_connected(c,uid,source): raise HTTPException(409,'Connect channel first')
         return store(c,uid,source,Event(external_id=secrets.token_hex(12),body=f'Synthetic {source} update: pilot workspace check-in'),'sample')
 @app.get('/api/events')
@@ -86,10 +89,16 @@ def sync(source:str, payload:ProviderRequest, uid:int=Depends(user)):
     except Exception:
         raise HTTPException(502,'Provider request failed; verify credentials and permissions')
     with db() as c:
-        c.execute('BEGIN IMMEDIATE')
+        lock(c)
         if not is_connected(c,uid,source): raise HTTPException(409,'Channel closed')
         if source in calendar_events.CALENDARS: count=calendar_events.save_synced(c,uid,source,rows,window,len(rows)<MAX_CALENDAR)
         else: count=sum(store(c,uid,source,provider_event(i,b),'provider')['captured'] for i,b in rows if b)
     return {'captured':count}
+
+@app.get('/api/health')
+def health():
+    """Shows whether data is kept: postgres and sqlite are, temporary is not."""
+    with db() as c: c.execute('SELECT 1')
+    return {'status':'ok','storage':STORAGE}
 
 app.mount('/',StaticFiles(directory=ROOT/'static',html=True),name='ui')

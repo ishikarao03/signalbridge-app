@@ -23,6 +23,7 @@ def test_each_user_sees_only_their_items(account):
     for c in (a,b): c.put('/api/connections/slack'); c.post('/api/sample/slack')
     t=tokens(a,'glean-a@example.com'); access=t['access_token']
     assert len(find(a,access,q='pilot').json()['results'])==1
+    assert len(find(a,access,q='PILOT').json()['results'])==1
     assert find(a,access,q='%').json()['results']==[] and find(a,access,source='siri').json()['results']==[]
     assert find(a,access,source='bad').status_code==404
     # The Glean token is read-only, and an app session is not a Glean token.

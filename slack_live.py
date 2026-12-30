@@ -7,7 +7,7 @@ import os, json, time, hmac, hashlib, secrets, urllib.request, urllib.parse
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
-from core import db, user, tokenhash, public_url, is_connected, store, provider_event
+from core import db, lock, user, tokenhash, public_url, is_connected, store, provider_event
 
 router=APIRouter()
 COOKIE='sb_slack_state'
@@ -39,7 +39,7 @@ def callback(request:Request,state:str='',code:str=''):
     cookie=request.cookies.get(COOKIE,'')
     if not state or not hmac.compare_digest(cookie.encode(),state.encode()): raise HTTPException(400,'Slack sign-in did not start in this browser')
     with db() as c:
-        c.execute('BEGIN IMMEDIATE')
+        lock(c)
         r=c.execute('SELECT user_id,expires FROM slack_states WHERE state=?',(tokenhash(state),)).fetchone()
         c.execute('DELETE FROM slack_states WHERE state=? OR expires<?',(tokenhash(state),int(time.time())))
     if not r or r['expires']<time.time(): raise HTTPException(400,'Slack sign-in expired; start again')
@@ -49,8 +49,8 @@ def callback(request:Request,state:str='',code:str=''):
     team=(result.get('team') or {}).get('id')
     if not result.get('ok') or not team: raise HTTPException(502,'Slack rejected the sign-in')
     with db() as c:
-        c.execute('INSERT OR REPLACE INTO slack_links VALUES (?,?)',(r['user_id'],team))
-        c.execute("INSERT OR IGNORE INTO connections VALUES (?,'slack',?)",(r['user_id'],tokenhash(secrets.token_urlsafe(32))))
+        c.execute('INSERT INTO slack_links VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET team_id=excluded.team_id',(r['user_id'],team))
+        c.execute("INSERT INTO connections VALUES (?,'slack',?) ON CONFLICT DO NOTHING",(r['user_id'],tokenhash(secrets.token_urlsafe(32))))
     done=RedirectResponse('/?slack=linked',303); done.delete_cookie(COOKIE,path='/api/slack')
     return done
 
@@ -67,7 +67,7 @@ def save(team,event):
     if not text: return
     item=provider_event(event['channel']+':'+event['ts'],text)
     with db() as c:
-        c.execute('BEGIN IMMEDIATE')
+        lock(c)
         for r in c.execute('SELECT user_id FROM slack_links WHERE team_id=?',(team,)).fetchall():
             if is_connected(c,r[0],'slack'): store(c,r[0],'slack',item,'live')
 

@@ -8,7 +8,7 @@ import secrets
 from datetime import date, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
-from core import db, user, provider_event
+from core import db, lock, user, provider_event
 
 router=APIRouter()
 CALENDARS=('google_calendar','outlook_calendar')
@@ -32,7 +32,8 @@ def save_synced(c,uid,source,rows,window,complete):
         new+=save(c,uid,source,key,title,details,'provider')
     if complete:
         stored=c.execute("SELECT id,external_id FROM events WHERE user_id=? AND source=? AND mode='provider' AND starts<? AND ends>?",(uid,source,utc(window[1]),utc(window[0]))).fetchall()
-        c.executemany('DELETE FROM events WHERE id=?',[(r['id'],) for r in stored if r['external_id'] not in seen])
+        for r in stored:
+            if r['external_id'] not in seen: c.execute('DELETE FROM events WHERE id=?',(r['id'],))
     return new
 
 class Entry(BaseModel):
@@ -88,6 +89,7 @@ SAMPLES=[(0,9.5,30,'google_calendar','Team stand-up','Video call'),(0,14,60,'out
 @router.post('/api/calendar/samples')
 def add_samples(x:SampleRequest,uid:int=Depends(user)):
     with db() as c:
+        lock(c)
         for n,(day,hour,minutes,source,title,place) in enumerate(SAMPLES):
             start=x.midnight+timedelta(days=day,hours=hour)
             if minutes: details={'starts':utc(start),'ends':utc(start+timedelta(minutes=minutes)),'all_day':False,'location':place}

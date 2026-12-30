@@ -33,7 +33,13 @@ The **Calendar** tab opens first. Tap a date to see its events, swipe or use the
 
 Google and Outlook events appear after you start provider sync on their channel. Each sync covers one month back to one year ahead, includes every date of a repeating meeting, and follows moved, renamed and cancelled events. Events are shown in the device's time zone. Synced events are read-only, and events added here are not sent to Google or Outlook.
 
-To use Slack, Teams or Glean, host the app at a public HTTPS address with permanent storage. Copy `.env.example` to `.env`, fill it in, and add `--env-file .env` to the `uvicorn` command. The Docker image keeps its database in `/data`, so mount a volume there. Do not use Vercel for this: its `/tmp` storage is temporary, so accounts and links can disappear.
+To use Slack, Teams or Glean, host the app at a public HTTPS address with permanent storage. Copy `.env.example` to `.env`, fill it in, and add `--env-file .env` to the `uvicorn` command. The Docker image keeps its database in `/data`, so mount a volume there.
+
+### Permanent storage
+
+SignalBridge uses Postgres when `DATABASE_URL` or `POSTGRES_URL` is set, and a local SQLite file otherwise. On Vercel, open the project's **Storage** tab, connect a Neon Postgres database, and redeploy. Tables are created on first start.
+
+Open `/api/health` to check. `"storage":"postgres"` means data is kept. `"storage":"temporary"` means Vercel has no database connected, so accounts can disappear.
 
 ## Architecture
 
@@ -47,7 +53,7 @@ flowchart TD
     A --> P[Provider readers]
     P --> X[Slack, Teams, Outlook, Google Calendar, iCloud Mail]
     A --> C[Shared core: sign-in, channels, storage]
-    C --> D[(SQLite)]
+    C --> D[(Postgres or SQLite)]
 ```
 
 | File | Purpose |
@@ -73,7 +79,7 @@ flowchart TD
 | Part | Chosen | Why | Alternative considered |
 | --- | --- | --- | --- |
 | Backend | FastAPI | Checks requests automatically and creates API documentation | Flask: needs extra packages for both |
-| Database | SQLite | No separate server; enough for a pilot capped at 100 accounts | PostgreSQL: better for many simultaneous writes, and the next step for growth |
+| Database | Postgres when hosted, SQLite on a computer | Postgres keeps data between Vercel runs; SQLite needs no setup for local work | SQLite only: Vercel erases its file |
 | Interface | Responsive web page | One page serves browsers, phones and Teams | React Native: gives an installable app but needs a second interface for Teams |
 | Slack | Signed webhooks | Messages arrive when posted, even with the page closed | Polling: slower and depends on an open page |
 | Teams | Personal tab | Reuses the web page | Bot: needs a separate conversation design |
@@ -182,7 +188,7 @@ Relay requests need the `X-Signal-Key` header and JSON with `external_id` and `b
 
 ## Tests
 
-Run `python -m pytest -q`. The tests cover accounts, all eight channels, duplicates, separation between users, Slack signatures and sign-in, Glean sign-in and access limits, and the Teams package. They also cover calendar dates, changes and cancellations. They use local test data and do not contact live services.
+Run `python -m pytest -q`. To run the same tests on Postgres, set `TEST_DATABASE_URL` to an empty throwaway database first. The tests cover accounts, all eight channels, duplicates, separation between users, Slack signatures and sign-in, Glean sign-in and access limits, and the Teams package. They also cover calendar dates, changes and cancellations. They use local test data and do not contact live services.
 
 ## Demo steps
 
