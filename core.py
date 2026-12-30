@@ -30,6 +30,11 @@ with db() as c:
     CREATE TABLE IF NOT EXISTS slack_links(user_id INTEGER PRIMARY KEY REFERENCES users(id),team_id TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS oauth_codes(code TEXT PRIMARY KEY,user_id INTEGER REFERENCES users(id),expires INTEGER);
     CREATE TABLE IF NOT EXISTS oauth_tokens(token TEXT PRIMARY KEY,user_id INTEGER REFERENCES users(id),kind TEXT,expires INTEGER);''')
+    # Added for the calendar. Older databases are upgraded in place.
+    c.execute('BEGIN IMMEDIATE')
+    existing={r['name'] for r in c.execute('PRAGMA table_info(events)')}
+    for name,kind in (('starts','TEXT'),('ends','TEXT'),('all_day','INTEGER'),('location','TEXT')):
+        if name not in existing: c.execute(f'ALTER TABLE events ADD COLUMN {name} {kind}')
 
 class Event(BaseModel):
     external_id:str=Field(min_length=1,max_length=200)
