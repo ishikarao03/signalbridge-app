@@ -7,6 +7,8 @@ SignalBridge collects activity from eight work and personal signals into one dat
 | Part | Status |
 | --- | --- |
 | Register, sign in, connect and disconnect | Working |
+| Phone-style calendar: month and week views, your own events, sample events | Working |
+| Google and Outlook events in the calendar | Built and tested with test data; not verified with live accounts |
 | Eight signal channels, sample events and relay | Working |
 | Slack live capture | Built and tested with signed test events; needs a Slack app to go live |
 | Microsoft Teams tab | Built; the package passes Microsoft's manifest schema. Not yet installed in a Teams tenant |
@@ -24,6 +26,12 @@ python -m uvicorn app:app --reload
 ```
 
 Open http://localhost:8000. Register, sign in, connect a channel, then choose **Sample event**.
+
+### Calendar
+
+The **Calendar** tab opens first. Tap a date to see its events, swipe or use the arrows to change month, and use **+** to add an event. **Add sample events** fills the calendar for a demo.
+
+Google and Outlook events appear after you start provider sync on their channel. Each sync covers one month back to one year ahead, includes every date of a repeating meeting, and follows moved, renamed and cancelled events. Events are shown in the device's time zone. Synced events are read-only, and events added here are not sent to Google or Outlook.
 
 To use Slack, Teams or Glean, host the app at a public HTTPS address with permanent storage. Copy `.env.example` to `.env`, fill it in, and add `--env-file .env` to the `uvicorn` command. The Docker image keeps its database in `/data`, so mount a volume there. Do not use Vercel for this: its `/tmp` storage is temporary, so accounts and links can disappear.
 
@@ -47,6 +55,7 @@ flowchart TD
 | `core.py` | Shared database, sign-in, channel and storage functions |
 | `app.py` | Accounts, channels, capture and the event feed |
 | `providers.py` | Reads recent items from six providers |
+| `calendar_events.py` | Calendar events: list, add, edit, delete, samples and sync |
 | `slack_live.py` | Links a Slack workspace and receives live messages |
 | `glean_action.py` | Glean sign-in and search |
 | `static/` | Web page, used by both the browser and Teams |
@@ -96,7 +105,11 @@ erDiagram
         text external_id
         text body
         text mode
-        text received }
+        text received
+        text starts
+        text ends
+        int all_day
+        text location }
     slack_links { int user_id PK
         text team_id }
     slack_states { text state PK
@@ -169,12 +182,12 @@ Relay requests need the `X-Signal-Key` header and JSON with `external_id` and `b
 
 ## Tests
 
-Run `python -m pytest -q`. The tests cover accounts, all eight channels, duplicates, separation between users, Slack signatures and sign-in, Glean sign-in and access limits, and the Teams package. They use local test data and do not contact live services.
+Run `python -m pytest -q`. The tests cover accounts, all eight channels, duplicates, separation between users, Slack signatures and sign-in, Glean sign-in and access limits, and the Teams package. They also cover calendar dates, changes and cancellations. They use local test data and do not contact live services.
 
 ## Demo steps
 
 1. Show the README status table and the architecture diagram.
-2. Register, sign in, connect a channel and add a sample event.
+2. Register and sign in. In Calendar, add sample events, tap a date and add an event. In Channels, connect one and add a sample event.
 3. If Slack is set up, post in the linked channel and watch the message appear within a few seconds.
 4. Open the SignalBridge tab in Teams, if installed, and show the same feed.
 5. Search for the same item from Glean, if connected.
@@ -184,8 +197,8 @@ Run `python -m pytest -q`. The tests cover accounts, all eight channels, duplica
 
 - Teams users sign in with a SignalBridge account, not their Microsoft account.
 - Only Slack has live capture. Other providers need a pasted token and an open page.
-- Google Calendar polling reads the 25 items changed longest ago, so new items can be missed in larger calendars.
-- Sign-in attempts are not limited, and users cannot delete captured items.
+- Calendar sync reads the main calendar only, up to 2,500 events. Dated events appear in the Calendar tab, not in Activity.
+- Sign-in attempts are not limited. Users can delete events they added, but not captured items.
 
 ## Application Screenshots
 

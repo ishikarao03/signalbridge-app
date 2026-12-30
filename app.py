@@ -2,12 +2,13 @@ import sqlite3, secrets
 from fastapi import FastAPI, HTTPException, Header, Depends
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-import slack_live, glean_action
+import slack_live, glean_action, calendar_events
 from core import ROOT, SOURCES, Event, db, digest, tokenhash, check_password, user, valid, is_connected, store, provider_event
 
 app=FastAPI(title='SignalBridge')
 app.include_router(slack_live.router)
 app.include_router(glean_action.router)
+app.include_router(calendar_events.router)
 # Only Signal Bridge itself and Microsoft Teams may show the app in a frame.
 FRAMES="frame-ancestors 'self' https://teams.microsoft.com https://*.teams.microsoft.com https://*.cloud.microsoft https://*.microsoft365.com https://*.office.com"
 @app.middleware('http')
@@ -69,25 +70,26 @@ def sample(source:str,uid:int=Depends(user)):
         return store(c,uid,source,Event(external_id=secrets.token_hex(12),body=f'Synthetic {source} update: pilot workspace check-in'),'sample')
 @app.get('/api/events')
 def events(uid:int=Depends(user)):
-    with db() as c: return [dict(r) for r in c.execute('SELECT id,source,body,mode,received FROM events WHERE user_id=? ORDER BY id DESC LIMIT 100',(uid,))]
+    with db() as c: return [dict(r) for r in c.execute('SELECT id,source,body,mode,received FROM events WHERE user_id=? AND starts IS NULL ORDER BY id DESC LIMIT 100',(uid,))]
 class ProviderRequest(BaseModel):
     token: str = Field(min_length=1,max_length=10000)
     target: str = Field(default='',max_length=500)
 
 @app.post('/api/sync/{source}')
 def sync(source:str, payload:ProviderRequest, uid:int=Depends(user)):
-    from providers import capture, URLS
+    from providers import capture, calendar_window, URLS, MAX_CALENDAR
     if source not in URLS and source!='apple_mail': raise HTTPException(400,'Use the authorized voice relay')
     with db() as c:
         if not is_connected(c,uid,source): raise HTTPException(409,'Enable channel first')
     try:
-        rows=list(capture(source,payload.token,payload.target))
+        window=calendar_window(); rows=list(capture(source,payload.token,payload.target))
     except Exception:
         raise HTTPException(502,'Provider request failed; verify credentials and permissions')
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
         if not is_connected(c,uid,source): raise HTTPException(409,'Channel closed')
-        count=sum(store(c,uid,source,provider_event(i,b),'provider')['captured'] for i,b in rows if b)
+        if source in calendar_events.CALENDARS: count=calendar_events.save_synced(c,uid,source,rows,window,len(rows)<MAX_CALENDAR)
+        else: count=sum(store(c,uid,source,provider_event(i,b),'provider')['captured'] for i,b in rows if b)
     return {'captured':count}
 
 app.mount('/',StaticFiles(directory=ROOT/'static',html=True),name='ui')
