@@ -7,7 +7,7 @@ import os, time, hmac, base64, html, secrets, urllib.parse
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from core import db, user, bearer, tokenhash, check_password, valid
+from core import db, lock, user, bearer, tokenhash, check_password, valid
 
 router=APIRouter()
 ACCESS_SECONDS=3600; REFRESH_SECONDS=30*86400
@@ -62,7 +62,7 @@ async def token(request:Request):
     if not client_login(request,x): return JSONResponse({'error':'invalid_client'},401)
     kind=x.get('grant_type')
     with db() as c:
-        c.execute('BEGIN IMMEDIATE')
+        lock(c)
         c.execute('DELETE FROM oauth_codes WHERE expires<?',(now,)); c.execute('DELETE FROM oauth_tokens WHERE expires<?',(now,))
         if kind=='authorization_code':
             key=tokenhash(x.get('code','')); r=c.execute('SELECT user_id FROM oauth_codes WHERE code=?',(key,)).fetchone()
@@ -90,7 +90,7 @@ def search(q:str=Query(default='',max_length=200),source:str='',limit:int=Query(
     if source: valid(source)
     like='%'+q.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
     with db() as c:
-        rows=c.execute("SELECT id,source,body,received FROM events WHERE user_id=? AND body LIKE ? ESCAPE '\\' AND (?='' OR source=?) ORDER BY id DESC LIMIT ?",(uid,like,source,source,limit)).fetchall()
+        rows=c.execute("SELECT id,source,body,received FROM events WHERE user_id=? AND LOWER(body) LIKE LOWER(?) ESCAPE '\\' AND (?='' OR source=?) ORDER BY id DESC LIMIT ?",(uid,like,source,source,limit)).fetchall()
     return {'results':[dict(r) for r in rows]}
 
 @router.delete('/api/glean/access')
